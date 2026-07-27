@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useState, useMemo, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Box,
   Heading,
@@ -19,33 +20,63 @@ import {
   HStack,
   Input,
   InputGroup,
-  InputLeftElement
+  InputLeftElement,
+  Spinner,
+  Text,
+  useToast,
 } from "@chakra-ui/react";
 import { ArrowBackIcon, CalendarIcon, SearchIcon } from "@chakra-ui/icons";
 import MainLayout from "../../components/layout/MainLayout";
 import colors from "../../theme/colors";
-import AgendamentoFormModal from "./AgendamentoFormModal"; // Formulário adaptado abaixo
+import AgendamentoFormModal from "./AgendamentoFormModal";
 import usePacientes from "../../hooks/usePacientes";
-import useAuth from "../../hooks/useAuth";
 
 export default function PacienteList() {
+  // 1. TODOS OS HOOKS DECLARADOS NO TOPO (SEM IFs NO MEIO)
+  const navigate = useNavigate();
+  const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
+
   const [pacienteSelecionado, setPacienteSelecionado] = useState(null);
   const [busca, setBusca] = useState("");
 
-  const { pacientes, loading, error, refresh } = usePacientes();
-  const { user } = useAuth();
+  const { pacientes, loading, error } = usePacientes();
 
+  // 2. Efeito para notificações de erro
+  useEffect(() => {
+    if (error) {
+      toast({
+        title: "Erro ao carregar lista",
+        description: error,
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+    }
+  }, [error, toast]);
+
+  // 3. Otimização da busca com useMemo
+  const pacientesFiltrados = useMemo(() => {
+    const termo = busca.toLowerCase().trim();
+    if (!termo) return pacientes || [];
+
+    return (pacientes || []).filter(
+      (p) =>
+        (p.nome_completo || "").toLowerCase().includes(termo) ||
+        (p.cpf || "").replace(/\D/g, "").includes(termo.replace(/\D/g, ""))
+    );
+  }, [pacientes, busca]);
+
+  // Handler do Modal
   const handleAbrirAgendamento = (paciente) => {
     setPacienteSelecionado(paciente);
     onOpen();
   };
 
-  const pacientesFiltrados = (pacientes || []).filter(
-    (p) =>
-      (p.nome_completo || "").toLowerCase().includes(busca.toLowerCase()) ||
-      (p.cpf || "").includes(busca)
-  );
+  const handleFecharAgendamento = () => {
+    setPacienteSelecionado(null);
+    onClose();
+  };
 
   return (
     <MainLayout>
@@ -57,7 +88,7 @@ export default function PacienteList() {
             color="white"
             _hover={{ bg: colors.secondary }}
             leftIcon={<ArrowBackIcon />}
-            onClick={() => window.history.back()}
+            onClick={() => navigate(-1)}
           >
             Voltar
           </Button>
@@ -97,41 +128,44 @@ export default function PacienteList() {
             <Tbody>
               {loading ? (
                 <Tr>
-                  <Td colSpan={5} textAlign="center">
-                    Carregando...
+                  <Td colSpan={5} textAlign="center" py={8}>
+                    <HStack justify="center" spacing={3}>
+                      <Spinner color={colors.primary} size="sm" />
+                      <Text color="gray.600">Carregando pacientes...</Text>
+                    </HStack>
                   </Td>
                 </Tr>
               ) : error ? (
                 <Tr>
-                  <Td colSpan={5} textAlign="center">
-                    Erro ao carregar pacientes
+                  <Td colSpan={5} textAlign="center" py={8} color="red.500">
+                    Erro ao carregar dados dos pacientes.
                   </Td>
                 </Tr>
               ) : pacientesFiltrados.length === 0 ? (
                 <Tr>
-                  <Td colSpan={5} textAlign="center">
-                    Nenhum paciente encontrado
+                  <Td colSpan={5} textAlign="center" py={8} color="gray.500">
+                    Nenhum paciente encontrado.
                   </Td>
                 </Tr>
               ) : (
                 pacientesFiltrados.map((paciente) => (
-                <Tr key={paciente.id} _hover={{ bg: "gray.50" }}>
-                  <Td fontWeight="bold" color="gray.700">
-                    {paciente.nome_completo}
-                  </Td>
-                  <Td>{paciente.cpf}</Td>
-                  <Td>{paciente.telefone}</Td>
-                  <Td>{paciente.email}</Td>
-                  <Td textAlign="center">
-                    <Button
-                      size="sm"
-                      colorScheme="blue"
-                      leftIcon={<CalendarIcon />}
-                      onClick={() => handleAbrirAgendamento(paciente)}
-                    >
-                      Criar Agendamento
-                    </Button>
-                  </Td>
+                  <Tr key={paciente.id || paciente.cpf} _hover={{ bg: "gray.50" }}>
+                    <Td fontWeight="bold" color="gray.700">
+                      {paciente.nome_completo || "-"}
+                    </Td>
+                    <Td>{paciente.cpf || "-"}</Td>
+                    <Td>{paciente.telefone || "-"}</Td>
+                    <Td>{paciente.email || "-"}</Td>
+                    <Td textAlign="center">
+                      <Button
+                        size="sm"
+                        colorScheme="blue"
+                        leftIcon={<CalendarIcon />}
+                        onClick={() => handleAbrirAgendamento(paciente)}
+                      >
+                        Criar Agendamento
+                      </Button>
+                    </Td>
                   </Tr>
                 ))
               )}
@@ -139,18 +173,18 @@ export default function PacienteList() {
           </Table>
         </Box>
 
-        {/* Modal contendo o seu formulário ajustado */}
-        <Modal isOpen={isOpen} onClose={onClose} size="4xl" scrollBehavior="inside">
+        {/* Modal com formulário de agendamento */}
+        <Modal isOpen={isOpen} onClose={handleFecharAgendamento} size="4xl" scrollBehavior="inside">
           <ModalOverlay />
           <ModalContent borderRadius="15px">
             <ModalHeader color={colors.primary}>
-              Agendar Consulta para {pacienteSelecionado?.nome_completo}
+              Agendar Consulta {pacienteSelecionado?.nome_completo ? `para ${pacienteSelecionado.nome_completo}` : ""}
             </ModalHeader>
             <ModalCloseButton />
             <ModalBody pb={6}>
-              <AgendamentoFormModal 
-                pacienteInicial={pacienteSelecionado} 
-                onSuccess={onClose} 
+              <AgendamentoFormModal
+                pacienteInicial={pacienteSelecionado}
+                onSuccess={handleFecharAgendamento}
               />
             </ModalBody>
           </ModalContent>
