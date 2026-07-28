@@ -1,35 +1,29 @@
 import { Flex, Box } from "@chakra-ui/react";
 import { useState } from "react";
 import colors from "../../theme/colors";
+import Sidebar from "../../components/layout/Sidebar";
 
-import Sidebar from "./Sidebar";
-import SidebarToggle from "./SidebarToggle";
+export default function MainLayout({ children }) {
+  // Salva o estado no localStorage para manter a sidebar minimizada ao trocar de página
+  const [isMinimized, setIsMinimized] = useState(() => {
+    return localStorage.getItem("sidebar_minimized") === "true";
+  });
 
-export default function MainLayout({
-  children
-}) {
-  const [isMinimized, setIsMinimized] = useState(false);
+  const handleToggle = () => {
+    setIsMinimized((prev) => {
+      const newState = !prev;
+      localStorage.setItem("sidebar_minimized", newState.toString());
+      return newState;
+    });
+  };
 
   return (
     <Flex bg={colors.background} minH="100vh">
+      <Sidebar isMinimized={isMinimized} onToggle={handleToggle} />
 
-      <Sidebar isMinimized={isMinimized} />
-
-      <Box flex={1}>
-
-        <Box display="flex" justifyContent="flex-start" px={8} pt={4}>
-          <SidebarToggle
-            isMinimized={isMinimized}
-            onToggle={() => setIsMinimized((value) => !value)}
-          />
-        </Box>
-
-        <Box p={8} pt={0} bg={colors.background} minH="100vh">
-          {children}
-        </Box>
-
+      <Box flex={1} p={8} bg={colors.background} minH="100vh">
+        {children}
       </Box>
-
     </Flex>
   );
 }
